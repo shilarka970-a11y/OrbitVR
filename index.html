@@ -1,0 +1,88 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#080b12"><title>OrbitVR · Hand Interface</title>
+<style>
+:root{--cyan:#63e7ff;--glass:rgba(8,14,25,.84);--line:#ffffff2b;--ink:#f4f8ff}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05070c;color:var(--ink);font:15px system-ui}
+#camera{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#overlay{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#top{position:fixed;z-index:8;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.pill,.toolbar,.window,.card{background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(15px);box-shadow:0 14px 44px #0008}
+.pill{border-radius:30px;padding:8px 13px;font-size:12px}
+#dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#ff6677;margin-right:7px}
+#tools{position:fixed;z-index:8;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:96vw;padding:8px;border-radius:18px}
+button,input,textarea{font:inherit}button{color:var(--ink);background:#ffffff16;border:1px solid var(--line);border-radius:12px;padding:9px 12px;min-height:40px}
+button.primary{background:var(--cyan);color:#001018;font-weight:750}
+.window{position:absolute;z-index:5;width:min(86vw,450px);border-radius:18px;overflow:hidden;touch-action:none}
+.window.hidden{display:none}.window header{height:42px;display:flex;align-items:center;padding:0 10px;background:#ffffff0d;border-bottom:1px solid var(--line)}
+.handle{flex:1;font-weight:700;touch-action:none}.window header button{min-height:28px;padding:2px 9px}
+.body{padding:10px}#browser{left:7%;top:18%}#notes{left:12%;top:59%;width:260px}
+#browser iframe{width:100%;height:230px;border:0;background:white;border-radius:10px}
+.urlrow{display:flex;gap:6px;margin-bottom:8px}.urlrow input{min-width:0;flex:1;background:#ffffff12;color:white;border:1px solid var(--line);border-radius:10px;padding:8px}
+#notes textarea{width:100%;height:100px;background:#ffffff12;color:white;border:1px solid var(--line);border-radius:10px;padding:8px}
+.hint,.small{font-size:11px;color:#c2cede;line-height:1.4;margin-top:7px}
+#start{position:fixed;z-index:20;inset:0;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 50% 0%,#14344a,#05070c 68%)}
+.card{width:min(100%,440px);padding:24px;border-radius:24px;background:#0b1220}
+h1{font-size:38px;line-height:1;margin:0 0 12px}h1 span{color:var(--cyan)}
+.card p,.card li{color:#c7d4e7;line-height:1.5}.card ul{padding-left:20px}
+#startBtn{width:100%;margin-top:10px}#message{font-size:12px;color:#a9eaff;min-height:20px;margin-top:10px}
+#cursor{position:fixed;z-index:9;width:18px;height:18px;border:3px solid var(--cyan);border-radius:50%;pointer-events:none;display:none;box-shadow:0 0 16px #63e7ff99}
+#drawLabel{position:fixed;z-index:8;top:55px;left:50%;transform:translateX(-50%);padding:7px 12px;border-radius:20px;background:#001b2bcc;color:var(--cyan);display:none}
+#drawLabel.on{display:block}
+@media(max-width:520px){#browser iframe{height:195px}button{padding:8px 10px}}
+</style></head><body>
+<video id="camera" autoplay muted playsinline></video><canvas id="overlay"></canvas><div id="cursor"></div><div id="drawLabel">AIR DRAW · pinch and move</div>
+<div id="top"><div class="pill"><span id="dot"></span><span id="status">Camera off</span></div><div class="pill">OrbitVR · Hand Interface</div></div>
+<section class="window" id="browser"><header><span class="handle">🌐 Browser panel · pinch here to drag</span><button data-close="browser">×</button></header>
+<div class="body"><div class="urlrow"><input id="address" value="https://example.com" inputmode="url"><button class="primary" id="go">Go</button></div>
+<iframe id="page" title="Website preview" src="https://example.com" referrerpolicy="no-referrer"></iframe>
+<div class="hint">Some sites block embedded previews. Use Open outside if a page stays blank.</div>
+<div style="display:flex;gap:6px;margin-top:8px"><button id="external">Open outside</button><button id="reload">Reload</button></div></div></section>
+<section class="window" id="notes"><header><span class="handle">✎ Notes · pinch here to drag</span><button data-close="notes">×</button></header>
+<div class="body"><textarea placeholder="Write your ideas..."></textarea><div class="small">Pinch the title bar to move this panel.</div></div></section>
+<div id="tools" class="toolbar"><button class="primary" id="browserBtn">Browser</button><button id="noteBtn">Notes</button><button id="drawBtn">Air draw</button><button id="clearBtn">Clear</button><button id="flipBtn">Flip camera</button><button id="stopBtn">Stop</button></div>
+<div id="start"><div class="card"><h1>Orbit<span>VR</span></h1>
+<p>Camera-based hand interface for your phone. Point, pinch, drag floating panels and draw in the air.</p>
+<ul><li>Allow camera access when asked.</li><li>Keep one hand visible in good lighting.</li><li>Pinch thumb and index finger to grab or draw.</li></ul>
+<button class="primary" id="startBtn">Start camera and tracking</button><div id="message"></div>
+<p class="small">Camera frames are processed in your browser. This demo does not upload or record the camera feed.</p></div></div>
+<script type="module">
+import {FilesetResolver,HandLandmarker} from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+const video=document.querySelector("#camera"),canvas=document.querySelector("#overlay"),ctx=canvas.getContext("2d"),cursor=document.querySelector("#cursor");
+const status=document.querySelector("#status"),dot=document.querySelector("#dot"),start=document.querySelector("#start"),message=document.querySelector("#message"),drawLabel=document.querySelector("#drawLabel");
+let stream=null,tracker=null,running=false,lastTime=-1,pinching=false,drawMode=false,dragPanel=null,offset={x:0,y:0},lastPoint=null,facing="user";
+function resize(){let d=Math.min(devicePixelRatio||1,2);canvas.width=innerWidth*d;canvas.height=innerHeight*d;canvas.style.width=innerWidth+"px";canvas.style.height=innerHeight+"px";ctx.setTransform(d,0,0,d,0,0)}addEventListener("resize",resize);resize();
+function statusSet(t,ok){status.textContent=t;dot.style.background=ok?"#4dffad":"#ff6677"}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function screen(p){return{x:(1-p.x)*innerWidth,y:p.y*innerHeight}}
+function isHandle(el){return !!el?.closest(".handle")}
+function startPinch(x,y){pinching=true;if(drawMode){lastPoint={x,y};return}let el=document.elementFromPoint(x,y),panel=el?.closest(".window");if(panel&&isHandle(el)){dragPanel=panel;let r=panel.getBoundingClientRect();offset={x:x-r.left,y:y-r.top};panel.style.zIndex="7"}else{let b=el?.closest("button");if(b)b.click()}}
+function endPinch(){pinching=false;dragPanel=null;lastPoint=null}
+function handle(result){ctx.clearRect(0,0,innerWidth,innerHeight);if(!result.landmarks?.length){if(pinching)endPinch();cursor.style.display="none";statusSet("Show your hand",true);return}
+let pts=result.landmarks[0].map(screen),bones=[[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+ctx.strokeStyle="#7cecff";ctx.lineWidth=3;for(let [a,b] of bones){ctx.beginPath();ctx.moveTo(pts[a].x,pts[a].y);ctx.lineTo(pts[b].x,pts[b].y);ctx.stroke()}
+for(let p of pts){ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fillStyle="white";ctx.fill()}
+let thumb=pts[4],index=pts[8],palm=Math.max(25,dist(pts[0],pts[9])),ratio=dist(thumb,index)/palm,x=index.x,y=index.y;
+cursor.style.display="block";cursor.style.left=(x-9)+"px";cursor.style.top=(y-9)+"px";
+let now=ratio<.38;if(now&&!pinching)startPinch(x,y);if(!now&&pinching)endPinch();
+if(pinching&&drawMode){if(lastPoint){ctx.beginPath();ctx.moveTo(lastPoint.x,lastPoint.y);ctx.lineTo(x,y);ctx.strokeStyle="#63e7ff";ctx.lineWidth=4;ctx.lineCap="round";ctx.stroke()}lastPoint={x,y}}
+else if(pinching&&dragPanel){dragPanel.style.left=(x-offset.x)+"px";dragPanel.style.top=(y-offset.y)+"px"}
+statusSet("Hand detected · "+(pinching?"Pinching":"Ready"),true)}
+async function startCamera(){message.textContent="Requesting camera permission...";try{stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:facing,width:{ideal:960},height:{ideal:540}}});video.srcObject=stream;await video.play();message.textContent="Loading hand tracking...";let vision=await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");tracker=await HandLandmarker.createFromOptions(vision,{baseOptions:{modelAssetPath:"https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",delegate:"GPU"},runningMode:"VIDEO",numHands:2,minHandDetectionConfidence:.5,minTrackingConfidence:.5});running=true;start.style.display="none";statusSet("Camera on · show your hand",true);requestAnimationFrame(loop)}catch(e){message.textContent="Could not start: "+(e?.message||"camera/model unavailable")+". Open over HTTPS and allow camera access.";if(stream)stream.getTracks().forEach(t=>t.stop());stream=null}}
+function loop(){if(!running)return;if(video.readyState>=2&&video.currentTime!==lastTime){lastTime=video.currentTime;handle(tracker.detectForVideo(video,performance.now()))}requestAnimationFrame(loop)}
+function stopCamera(){running=false;endPinch();cursor.style.display="none";if(stream)stream.getTracks().forEach(t=>t.stop());stream=null;video.srcObject=null;statusSet("Camera off",false);start.style.display="grid";message.textContent="Camera stopped."}
+document.querySelector("#startBtn").onclick=startCamera;document.querySelector("#stopBtn").onclick=stopCamera;
+document.querySelector("#browserBtn").onclick=()=>document.querySelector("#browser").classList.toggle("hidden");
+document.querySelector("#noteBtn").onclick=()=>document.querySelector("#notes").classList.toggle("hidden");
+document.querySelector("#drawBtn").onclick=()=>{drawMode=!drawMode;drawLabel.classList.toggle("on",drawMode);document.querySelector("#drawBtn").classList.toggle("primary",drawMode)};
+document.querySelector("#clearBtn").onclick=()=>ctx.clearRect(0,0,innerWidth,innerHeight);
+document.querySelector("#flipBtn").onclick=async()=>{facing=facing==="user"?"environment":"user";if(running){stopCamera();await startCamera()}};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>document.getElementById(b.dataset.close).classList.add("hidden"));
+function urlOf(v){v=v.trim();if(!v)return"https://example.com";if(v.startsWith("https://")||v.startsWith("http://"))return v;if(v.includes(".")&&!v.includes(" "))return"https://"+v;return"https://www.google.com/search?q="+encodeURIComponent(v)}
+function openPage(){let u=urlOf(document.querySelector("#address").value);document.querySelector("#address").value=u;document.querySelector("#page").src=u}
+document.querySelector("#go").onclick=openPage;document.querySelector("#address").onkeydown=e=>{if(e.key==="Enter")openPage()};
+document.querySelector("#external").onclick=()=>window.open(urlOf(document.querySelector("#address").value),"_blank","noopener");
+document.querySelector("#reload").onclick=()=>document.querySelector("#page").src=document.querySelector("#page").src;
+addEventListener("beforeunload",()=>stream?.getTracks().forEach(t=>t.stop()));
+</script></body></html>
